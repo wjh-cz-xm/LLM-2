@@ -1,0 +1,338 @@
+# ============================================
+# 模型单一数据源
+# ============================================
+# 本文件是整个项目唯一定义模型的地方。
+#   - build_config.py 读取 models[].litellm  → 生成 LiteLLM 的 config.yaml
+#   - dashboard 读取 models[].capabilities  → 渲染模型列表与能力标签
+# 加/改/删模型只需改本文件，重启自动生效。
+# --------------------------------------------
+
+models:
+
+  # ========== DeepSeek (native) ==========
+  - name: deepseek-v4-flash
+    litellm:
+      model: deepseek/deepseek-v4-flash
+      api_key: os.environ/DEEPSEEK_API_KEY
+    capabilities:
+      provider: DeepSeek
+      tools: true
+      vision: true
+      thinking: false
+      search: false
+
+  - name: deepseek-v4-pro
+    litellm:
+      model: deepseek/deepseek-v4-pro
+      api_key: os.environ/DEEPSEEK_API_KEY
+    capabilities:
+      provider: DeepSeek
+      tools: true
+      vision: true
+      thinking: false
+      search: false
+
+  # ========== SiliconFlow (OpenAI compatible) ==========
+  - name: sf-deepseek-v4-flash
+    litellm:
+      model: openai/deepseek-ai/DeepSeek-V4-Flash
+      api_base: https://api.siliconflow.cn/v1
+      api_key: os.environ/SILICONFLOW_API_KEY
+    capabilities:
+      provider: SiliconFlow
+      tools: true
+      vision: false
+      thinking: false
+      search: false
+
+  - name: sf-deepseek-v4-pro
+    litellm:
+      model: openai/deepseek-ai/DeepSeek-V4-Pro
+      api_base: https://api.siliconflow.cn/v1
+      api_key: os.environ/SILICONFLOW_API_KEY
+    capabilities:
+      provider: SiliconFlow
+      tools: true
+      vision: false
+      thinking: false
+      search: false
+
+  - name: sf-qwen3-32b
+    litellm:
+      model: openai/Qwen/Qwen3-32B
+      api_base: https://api.siliconflow.cn/v1
+      api_key: os.environ/SILICONFLOW_API_KEY
+    capabilities:
+      provider: SiliconFlow
+      tools: true
+      vision: false
+      thinking: false
+      search: false
+
+  - name: sf-qwen3.6-27b
+    litellm:
+      model: openai/Qwen/Qwen3.6-27B
+      api_base: https://api.siliconflow.cn/v1
+      api_key: os.environ/SILICONFLOW_API_KEY
+    capabilities:
+      provider: SiliconFlow
+      tools: true
+      vision: false
+      thinking: false
+      search: false
+
+  # ========== OpenRouter free models ==========
+  - name: or-glm45
+    litellm:
+      model: openrouter/z-ai/glm-4.5-air:free
+      api_key: os.environ/OPENROUTER_API_KEY
+    capabilities:
+      provider: OpenRouter
+      tools: false
+      vision: false
+      thinking: false
+      search: false
+
+  - name: or-gpt-oss-120b
+    litellm:
+      model: openrouter/openai/gpt-oss-120b:free
+      api_key: os.environ/OPENROUTER_API_KEY
+    capabilities:
+      provider: OpenRouter
+      tools: true
+      vision: false
+      thinking: false
+      search: false
+
+  - name: or-deepseek-chat
+    litellm:
+      model: openrouter/deepseek/deepseek-chat
+      api_key: os.environ/OPENROUTER_API_KEY
+    capabilities:
+      provider: OpenRouter
+      tools: true
+      vision: false
+      thinking: true
+      search: false
+
+  # ========== Xiaomi MiMo ==========
+  - name: mimo-pro
+    litellm:
+      model: openai/mimo-v2.5-pro
+      api_base: https://api.xiaomimimo.com/v1
+      api_key: os.environ/MIMO_API_KEY
+    capabilities:
+      provider: XiaomiMiMo
+      tools: true
+      vision: true
+      thinking: false
+      search: false
+
+  - name: mimo
+    litellm:
+      model: openai/mimo-v2.5
+      api_base: https://api.xiaomimimo.com/v1
+      api_key: os.environ/MIMO_API_KEY
+    capabilities:
+      provider: XiaomiMiMo
+      tools: true
+      vision: true
+      thinking: false
+      search: false
+
+  # ========== TronClass 晓懂 XiaoDong (local proxy :8800) ==========
+  - name: xiaodong
+    litellm:
+      model: openai/xiaodong
+      api_base: http://127.0.0.1:8800/v1
+      api_key: any
+    capabilities:
+      provider: XiaoDong
+      tools: false
+      vision: false
+      thinking: false
+      search: false
+
+  - name: xiaodong-think
+    litellm:
+      model: openai/xiaodong-think
+      api_base: http://127.0.0.1:8800/v1
+      api_key: any
+    capabilities:
+      provider: XiaoDong
+      tools: false
+      vision: false
+      thinking: true
+      search: false
+
+  # ========== XMU Box AI (local proxy :8801) ==========
+  - name: xmu-360
+    litellm:
+      model: openai/360GPT
+      api_base: http://127.0.0.1:8801/v1
+      api_key: any
+    capabilities:
+      provider: XMUBox
+      tools: false
+      vision: false
+      thinking: false
+      search: false
+
+  - name: xmu-deepseek
+    litellm:
+      model: openai/deepseek
+      api_base: http://127.0.0.1:8801/v1
+      api_key: any
+    capabilities:
+      provider: XMUBox
+      tools: false
+      vision: false
+      thinking: false
+      search: false
+
+  - name: xmu-deepseekv3
+    litellm:
+      model: openai/deepseekv3
+      api_base: http://127.0.0.1:8801/v1
+      api_key: any
+    capabilities:
+      provider: XMUBox
+      tools: false
+      vision: false
+      thinking: false
+      search: false
+
+  - name: xmu-qwen
+    litellm:
+      model: openai/qwen
+      api_base: http://127.0.0.1:8801/v1
+      api_key: any
+    capabilities:
+      provider: XMUBox
+      tools: false
+      vision: false
+      thinking: false
+      search: false
+
+  - name: xmu-kimi
+    litellm:
+      model: openai/kimi
+      api_base: http://127.0.0.1:8801/v1
+      api_key: any
+    capabilities:
+      provider: XMUBox
+      tools: false
+      vision: false
+      thinking: false
+      search: false
+
+  - name: xmu-r1
+    litellm:
+      model: openai/deepseekR1_saas
+      api_base: http://127.0.0.1:8801/v1
+      api_key: any
+    capabilities:
+      provider: XMUBox
+      tools: false
+      vision: false
+      thinking: true
+      search: false
+
+  - name: xmu-r1-search
+    litellm:
+      model: openai/deepseekR1_saas
+      api_base: http://127.0.0.1:8801/v1
+      api_key: any
+    capabilities:
+      provider: XMUBox
+      tools: false
+      vision: false
+      thinking: true
+      search: true
+
+  # ========== Baidu AI Studio / PaddlePaddle ==========
+  - name: baidu-dsv4-flash
+    litellm:
+      model: openai/deepseek-v4-flash
+      api_base: https://aistudio.baidu.com/llm/lmapi/v3
+      api_key: os.environ/BAIDU_AISTUDIO_API_KEY
+    capabilities:
+      provider: BaiduAI
+      tools: true
+      vision: false
+      thinking: false
+      search: false
+
+  - name: baidu-ernie4
+    litellm:
+      model: openai/ernie-4.0-turbo-8k
+      api_base: https://aistudio.baidu.com/llm/lmapi/v3
+      api_key: os.environ/BAIDU_AISTUDIO_API_KEY
+    capabilities:
+      provider: BaiduAI
+      tools: true
+      vision: false
+      thinking: false
+      search: false
+
+  # ========== Zhipu AI 智谱 (OpenAI-compatible) ==========
+  - name: glm-5.2
+    litellm:
+      model: openai/glm-5.2
+      api_base: https://open.bigmodel.cn/api/paas/v4
+      api_key: os.environ/ZHIPU_API_KEY
+    capabilities:
+      provider: ZhipuAI
+      tools: true
+      vision: true
+      thinking: true
+      search: true
+
+  - name: glm-5v-turbo
+    litellm:
+      model: openai/glm-5v-turbo
+      api_base: https://open.bigmodel.cn/api/paas/v4
+      api_key: os.environ/ZHIPU_API_KEY
+    capabilities:
+      provider: ZhipuAI
+      tools: true
+      vision: true
+      thinking: true
+      search: true
+
+  - name: glm-4.7-flash
+    litellm:
+      model: openai/glm-4.7-flash
+      api_base: https://open.bigmodel.cn/api/paas/v4
+      api_key: os.environ/ZHIPU_API_KEY
+    capabilities:
+      provider: ZhipuAI
+      tools: true
+      vision: false
+      thinking: false
+      search: false
+
+  # GLM-4.6V-Flash — 智谱免费视觉模型，dashboard OCR 使用
+  - name: glm-4.6v-flash
+    litellm:
+      model: openai/glm-4.6v-flash
+      api_base: https://open.bigmodel.cn/api/paas/v4
+      api_key: os.environ/ZHIPU_API_KEY
+    capabilities:
+      provider: ZhipuAI
+      tools: false
+      vision: true
+      thinking: false
+      search: false
+
+# ============================================
+# 以下为构建器与运行时配置（非模型定义）
+# ============================================
+
+# LiteLLM 全局设置，由 build_config.py 写入 config.yaml
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+
+litellm_settings:
+  drop_params: true
+  set_verbose: false

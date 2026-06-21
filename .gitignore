@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# Secrets & generated
+.env
+config.yaml
+*.log
+
+# Runtime state
+dashboard/aliases.json
+services/xmu_box/.xmu_box_session.json
+services/xmu_box/xmu_box_session.json

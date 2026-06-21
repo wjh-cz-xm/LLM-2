@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LiteLLM Dashboard</title>
+<style>
+/* ============================================================
+   LiteLLM Dashboard — Blue-White Theme
+   ============================================================ */
+:root {
+  --blue:       #2563eb;
+  --blue-dark:  #1d4ed8;
+  --blue-light: #dbeafe;
+  --blue-50:    #eff6ff;
+  --bg:         #f8fafc;
+  --white:      #ffffff;
+  --text:       #1e293b;
+  --text-muted: #64748b;
+  --border:     #e2e8f0;
+  --green:      #22c55e;
+  --red:        #ef4444;
+  --yellow:     #f59e0b;
+  --dark-bg:    #0f172a;
+  --dark-bg2:   #1e293b;
+  --radius:     8px;
+  --shadow:     0 1px 3px rgba(0,0,0,.08);
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  background: var(--bg); color: var(--text); height: 100vh; display: flex;
+  flex-direction: column; overflow: hidden;
+}
+
+/* ── Header ─────────────────────────────────────── */
+.header {
+  background: var(--white); border-bottom: 1px solid var(--border);
+  padding: 10px 20px; display: flex; align-items: center; gap: 16px;
+  flex-shrink: 0;
+}
+.header h1 { font-size: 18px; font-weight: 700; color: var(--blue); }
+.header .status-dots { display: flex; gap: 10px; margin-left: auto; }
+.header .status-dot { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--text-muted); }
+.header .dot { width: 8px; height: 8px; border-radius: 50%; }
+.dot.online  { background: var(--green); }
+.dot.offline { background: var(--red); }
+
+/* ── Main Layout ────────────────────────────────── */
+.main { display: flex; flex: 1; overflow: hidden; }
+.panel { flex: 1; display: flex; flex-direction: column; overflow: hidden; border-right: 1px solid var(--border); min-width: 0; }
+.panel:last-child { border-right: none; }
+.panel-header {
+  padding: 10px 14px; font-size: 13px; font-weight: 600; color: var(--text-muted);
+  text-transform: uppercase; letter-spacing: 0.5px; background: var(--white);
+  border-bottom: 1px solid var(--border); flex-shrink: 0; display: flex; align-items: center; gap: 8px;
+}
+.panel-header .collapse-btn {
+  margin-left: auto; padding: 2px 8px; border: 1px solid var(--border); border-radius: 4px;
+  background: var(--white); color: var(--text-muted); cursor: pointer; font-size: 14px; line-height: 1;
+}
+.panel-header .collapse-btn:hover { background: var(--blue-50); color: var(--blue); }
+
+/* Collapsible left panel */
+.panel-left { transition: flex 0.25s ease, max-width 0.25s ease; max-width: 50vw; }
+.panel-left.collapsed { flex: 0 0 auto; max-width: 38px; }
+.panel-left.collapsed > *:not(.panel-collapsed-strip) { display: none; }
+.panel-collapsed-strip {
+  display: none; flex-direction: column; align-items: center; gap: 8px; padding: 10px 4px;
+  background: var(--white); border-right: 1px solid var(--border); width: 38px; flex: 1;
+}
+.panel-left.collapsed .panel-collapsed-strip { display: flex; }
+.panel-collapsed-strip .expand-btn {
+  padding: 3px 6px; border: 1px solid var(--border); border-radius: 4px;
+  background: var(--white); color: var(--text-muted); cursor: pointer; font-size: 14px; line-height: 1;
+}
+.panel-collapsed-strip .expand-btn:hover { background: var(--blue-50); color: var(--blue); }
+.panel-collapsed-strip .mini-dot { width: 6px; height: 6px; border-radius: 50%; margin: 2px 0; }
+
+/* ── Left: Process Monitor ──────────────────────── */
+.process-tabs { display: flex; flex-shrink: 0; background: var(--white); border-bottom: 1px solid var(--border); }
+.process-tab {
+  flex: 1; padding: 8px 12px; text-align: center; font-size: 13px; font-weight: 500;
+  cursor: pointer; color: var(--text-muted); border-bottom: 2px solid transparent;
+  transition: all .15s; user-select: none;
+}
+.process-tab:hover { color: var(--text); background: var(--blue-50); }
+.process-tab.active { color: var(--blue); border-bottom-color: var(--blue); font-weight: 600; }
+.process-bar {
+  padding: 8px 14px; display: flex; align-items: center; gap: 10px; font-size: 12px;
+  background: var(--white); border-bottom: 1px solid var(--border); flex-shrink: 0;
+}
+.process-bar .pid { color: var(--text-muted); }
+.process-bar .uptime { color: var(--text-muted); margin-left: auto; }
+.process-bar button {
+  padding: 3px 10px; font-size: 11px; border: 1px solid var(--border); border-radius: 4px;
+  background: var(--white); color: var(--text-muted); cursor: pointer;
+}
+.process-bar button:hover { background: var(--red); color: white; border-color: var(--red); }
+.log-viewer {
+  flex: 1; overflow-y: auto; background: var(--dark-bg); padding: 8px 12px;
+  font-family: "Cascadia Code", "Fira Code", "JetBrains Mono", Consolas, monospace;
+  font-size: 12px; line-height: 1.6;
+}
+.log-line { display: flex; gap: 8px; padding: 1px 0; }
+.log-line .ltime { color: #64748b; flex-shrink: 0; white-space: nowrap; }
+.log-line.linfo  .ltext { color: #94a3b8; }
+.log-line.lwarn  .ltext { color: #fbbf24; }
+.log-line.lerror .ltext { color: #ef4444; font-weight: 500; }
+
+/* ── Middle: Model List ─────────────────────────── */
+.model-section { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.model-table-wrap { flex: 1; overflow-y: auto; }
+.model-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.model-table th {
+  position: sticky; top: 0; background: var(--blue-50); color: var(--text);
+  text-align: left; padding: 6px 8px; font-weight: 600; border-bottom: 2px solid var(--border);
+  font-size: 11px; text-transform: uppercase; letter-spacing: .3px; z-index: 1;
+}
+.model-table td { padding: 5px 8px; border-bottom: 1px solid #f1f5f9; white-space: nowrap; }
+.model-table tr:hover td { background: var(--blue-50); }
+.model-table .cap { display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 10px; font-weight: 500; margin-right: 2px; }
+.cap-tool     { background: #dbeafe; color: #1d4ed8; }
+.cap-vision   { background: #ede9fe; color: #7c3aed; }
+.cap-thinking { background: #fff7ed; color: #ea580c; }
+.cap-search   { background: #dcfce7; color: #16a34a; }
+.cap-alias    { background: #fef2f2; color: #dc2626; font-weight: 600; }
+.status-dot-cell { display: inline-block; width: 6px; height: 6px; border-radius: 50%; }
+.status-dot-cell.online { background: var(--green); }
+.status-dot-cell.offline{ background: var(--red); }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+.alias-section {
+  flex-shrink: 0; border-top: 2px solid var(--border); background: var(--white);
+  padding: 10px 14px; max-height: 200px; overflow-y: auto;
+}
+.alias-section h3 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .3px; color: var(--text-muted); margin-bottom: 8px; }
+.alias-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px; }
+.alias-row .alias-label { font-weight: 600; color: var(--blue); min-width: 100px; font-family: monospace; }
+.alias-row select { padding: 3px 6px; border: 1px solid var(--border); border-radius: 4px; font-size: 12px; flex: 1; }
+.alias-row .btn-del {
+  padding: 2px 8px; border: 1px solid var(--border); border-radius: 4px;
+  background: var(--white); color: var(--red); cursor: pointer; font-size: 12px;
+}
+.alias-row .btn-del:hover { background: var(--red); color: white; }
+.alias-add { display: flex; gap: 6px; margin-top: 8px; }
+.alias-add input { padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; font-size: 12px; width: 120px; }
+.alias-add select { padding: 4px 6px; border: 1px solid var(--border); border-radius: 4px; font-size: 12px; flex: 1; }
+.alias-add .btn-add {
+  padding: 4px 12px; background: var(--blue); color: white; border: none;
+  border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: 500;
+}
+.alias-add .btn-add:hover { background: var(--blue-dark); }
+
+/* ── Right: Chat ────────────────────────────────── */
+.chat-model-bar {
+  flex-shrink: 0; padding: 8px 14px; background: var(--white);
+  border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px;
+}
+.chat-model-bar label { font-size: 12px; color: var(--text-muted); white-space: nowrap; font-weight: 500; }
+.chat-model-bar select {
+  flex: 1; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px;
+  font-size: 13px; font-family: inherit; background: var(--white); color: var(--text);
+  cursor: pointer; max-width: 260px;
+}
+.chat-model-bar select:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 2px var(--blue-light); }
+.chat-messages {
+  flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px;
+}
+.chat-msg { max-width: 85%; padding: 8px 12px; border-radius: 12px; font-size: 13px; line-height: 1.5; word-wrap: break-word; }
+.chat-msg.user { align-self: flex-end; background: var(--blue); color: white; border-bottom-right-radius: 4px; }
+.chat-msg.assistant { align-self: flex-start; background: var(--white); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+.chat-msg.assistant pre { background: #1e293b; color: #e2e8f0; padding: 8px 10px; border-radius: 4px; overflow-x: auto; font-size: 12px; margin: 6px 0; }
+.chat-msg.assistant code { background: #f1f5f9; padding: 1px 4px; border-radius: 3px; font-size: 12px; }
+.chat-msg.assistant pre code { background: none; padding: 0; }
+.chat-input-area {
+  flex-shrink: 0; padding: 10px 14px; display: flex; gap: 8px;
+  border-top: 1px solid var(--border); background: var(--white);
+}
+.chat-input-area textarea {
+  flex: 1; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius);
+  font-size: 13px; font-family: inherit; resize: none; min-height: 38px; max-height: 100px;
+}
+.chat-input-area textarea:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 2px var(--blue-light); }
+.chat-input-area button {
+  padding: 8px 18px; background: var(--blue); color: white; border: none;
+  border-radius: var(--radius); font-weight: 500; cursor: pointer; font-size: 13px;
+}
+.chat-input-area button:hover { background: var(--blue-dark); }
+.chat-input-area button:disabled { opacity: .5; cursor: not-allowed; }
+.chat-input-area .btn-clear {
+  padding: 8px 12px; background: var(--white); color: var(--text-muted);
+  border: 1px solid var(--border); font-size: 12px;
+}
+.chat-input-area .btn-clear:hover { background: #f1f5f9; color: var(--text); }
+.btn-file {
+  padding: 8px 10px; font-size: 14px; cursor: pointer; color: var(--text-muted);
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--white);
+  display: flex; align-items: center; user-select: none;
+}
+.btn-file:hover { color: var(--blue); border-color: var(--blue); background: var(--blue-50); }
+.btn-file.has-file { color: var(--blue); border-color: var(--blue); background: var(--blue-50); font-weight: 600; }
+.file-attach {
+  padding: 4px 14px; background: var(--blue-50); border-top: 1px solid var(--border);
+  display: flex; align-items: center; gap: 8px; font-size: 12px;
+}
+.file-attach .btn-file-remove {
+  padding: 1px 6px; border: none; background: none; color: var(--text-muted);
+  cursor: pointer; font-size: 14px; margin-left: auto;
+}
+.file-attach .btn-file-remove:hover { color: var(--red); }
+.typing-indicator { color: var(--text-muted); font-size: 12px; font-style: italic; padding: 4px 12px; }
+
+/* ── Scrollbar ──────────────────────────────────── */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+.log-viewer::-webkit-scrollbar-thumb { background: #334155; }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <h1>⚡ LiteLLM Dashboard</h1>
+  <div class="status-dots" id="headerDots"></div>
+</div>
+
+<!-- Main 3-Panel Layout -->
+<div class="main">
+
+  <!-- Left: Process Monitor -->
+  <div class="panel panel-left" id="leftPanel">
+    <div class="panel-collapsed-strip" id="leftCollapsedStrip">
+      <button class="expand-btn" onclick="toggleLeftPanel()" title="展开日志">▶</button>
+      <div id="miniDots"></div>
+    </div>
+    <div class="panel-header" style="flex-shrink:0">
+      📡 进程监控
+      <button class="collapse-btn" onclick="toggleLeftPanel()" title="收起日志">◀</button>
+    </div>
+    <div class="process-tabs" id="processTabs"></div>
+    <div class="process-bar" id="processBar"></div>
+    <div class="log-viewer" id="logViewer"></div>
+  </div>
+
+  <!-- Middle: Model List + Aliases -->
+  <div class="panel" id="midPanel">
+    <div class="panel-header" style="display:flex;align-items:center;justify-content:space-between">
+        <span>📋 模型列表 / 动态别名</span>
+        <button onclick="testAllModels()" id="testBtn" style="padding:3px 10px;font-size:11px;border:1px solid var(--border);border-radius:4px;background:var(--white);color:var(--blue);cursor:pointer">🔍 拨测可用性</button>
+      </div>
+    <div class="model-section">
+      <div class="model-table-wrap" id="modelTableWrap">
+        <table class="model-table">
+          <thead><tr>
+            <th>模型别名</th><th>供应商</th><th>真实模型</th><th>能力</th><th>状态</th>
+          </tr></thead>
+          <tbody id="modelTbody"></tbody>
+        </table>
+      </div>
+      <div class="alias-section" id="aliasSection">
+        <h3>🔗 动态模型别名（Agent 接入用）</h3>
+        <div id="aliasList"></div>
+        <div class="alias-add">
+          <input type="text" id="aliasNameInput" placeholder="别名, 如 litellm-model1">
+          <select id="aliasTargetSelect"></select>
+          <button class="btn-add" onclick="createAlias()">+ 新增</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right: Chat Test -->
+  <div class="panel" id="rightPanel">
+    <div class="panel-header">💬 对话测试</div>
+    <div class="chat-model-bar">
+      <label for="chatModelSelect">模型</label>
+      <select id="chatModelSelect" onchange="onChatModelChange()"></select>
+    </div>
+    <div class="chat-messages" id="chatMessages">
+      <div style="color:var(--text-muted);text-align:center;margin-top:40px;font-size:13px;">
+        选择一个模型开始对话
+      </div>
+    </div>
+    <div class="chat-input-area">
+      <button class="btn-clear" onclick="clearChat()">清空</button>
+      <label class="btn-file" title="上传文件 (PDF/DOCX/TXT/图片/代码)">
+        📎<input type="file" id="fileInput" accept=".pdf,.docx,.txt,.csv,.md,.py,.js,.ts,.html,.json,.yaml,.toml,.png,.jpg,.jpeg,.gif,.bmp,.webp,.c,.cpp,.h,.java,.go,.rs,.rb,.sh,.bat,.ps1,.log,.xml,.sql,.css,.scss,.ini,.cfg" onchange="handleFileUpload(this)" style="display:none">
+      </label>
+      <textarea id="chatInput" placeholder="输入消息…" rows="1" onkeydown="handleChatKey(event)"></textarea>
+      <button id="sendBtn" onclick="sendMessage()">发送</button>
+    </div>
+    <div class="file-attach" id="fileAttach" style="display:none">
+      <span id="fileAttachName"></span>
+      <span id="fileAttachStatus"></span>
+      <button class="btn-file-remove" onclick="removeFile()">✕</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════
+// State
+// ══════════════════════════════════════════════════════════
+let activeProcess = 'litellm';
+let logSource = null;
+let processes = {};
+let models = [];
+let aliases = {};
+let activeChatModel = '';
+let chatHistory = []; // [{role, content}]
+let isStreaming = false;
+let attachedFile = null; // {name, text, base64, mime} or null
+
+// Panel collapse
+let panelCollapsed = {};
+
+// ══════════════════════════════════════════════════════════
+// Init
+// ══════════════════════════════════════════════════════════
+document.addEventListener('DOMContentLoaded', () => {
+  renderProcessTabs();
+  switchProcess('litellm');
+  refreshProcesses();
+  refreshModels();
+  refreshAliases();
+  setInterval(refreshProcesses, 5000);
+  setInterval(refreshModels, 30000);
+});
+
+// ══════════════════════════════════════════════════════════
+// Process Monitor — Left Panel
+// ══════════════════════════════════════════════════════════
+function renderProcessTabs() {
+  const names = ['litellm', 'xiaodong', 'xmu-box'];
+  const labels = { litellm: '🟣 LiteLLM', xiaodong: '🟢 XiaoDong', 'xmu-box': '🔵 XMU Box' };
+  document.getElementById('processTabs').innerHTML = names.map(n =>
+    `<div class="process-tab${n===activeProcess?' active':''}" onclick="switchProcess('${n}')">${labels[n]}</div>`
+  ).join('');
+}
+
+function switchProcess(name) {
+  activeProcess = name;
+  renderProcessTabs();
+  connectLogs(name);
+  updateProcessBar();
+}
+
+function connectLogs(name) {
+  if (logSource) { logSource.close(); logSource = null; }
+  const viewer = document.getElementById('logViewer');
+  viewer.innerHTML = '';
+
+  logSource = new EventSource(`/api/logs/${name}`);
+  logSource.onmessage = (e) => {
+    if (!e.data) return;
+    try {
+      const d = JSON.parse(e.data);
+      const cls = 'l' + (d.level || 'info');
+      const div = document.createElement('div');
+      div.className = `log-line ${cls}`;
+      div.innerHTML = `<span class="ltime">${d.ts}</span><span class="ltext">${d.text}</span>`;
+      viewer.appendChild(div);
+      // Auto-scroll
+      viewer.scrollTop = viewer.scrollHeight;
+    } catch (_) {}
+  };
+  logSource.onerror = () => { /* will auto-reconnect */ };
+}
+
+function updateProcessBar() {
+  const proc = processes[activeProcess];
+  if (!proc) return;
+  const bar = document.getElementById('processBar');
+  const alive = proc.alive;
+  const uptime = proc.uptime_seconds;
+  const h = Math.floor(uptime / 3600), m = Math.floor((uptime % 3600) / 60), s = uptime % 60;
+  const utStr = uptime > 0 ? `${h}h ${m}m ${s}s` : '—';
+  bar.innerHTML = `
+    <span class="dot ${alive?'online':'offline'}"></span>
+    <span>${alive ? 'Running' : 'Stopped'}</span>
+    ${proc.pid ? `<span class="pid">PID: ${proc.pid}</span>` : ''}
+    <span class="uptime">↑ ${utStr}</span>
+    <button onclick="restartProcess('${activeProcess}')" ${alive?'':'disabled'}>重启</button>
+  `;
+}
+
+async function refreshProcesses() {
+  try {
+    const resp = await fetch('/api/processes');
+    const data = await resp.json();
+    processes = {};
+    data.forEach(p => processes[p.name] = p);
+    updateProcessBar();
+    updateHeaderDots();
+  } catch (_) {}
+}
+
+async function restartProcess(name) {
+  try {
+    await fetch(`/api/processes/restart/${name}`, { method: 'POST' });
+  } catch (_) {}
+}
+
+function updateHeaderDots() {
+  const labels = { litellm: ':4000', xiaodong: ':8800', 'xmu-box': ':8801' };
+  document.getElementById('headerDots').innerHTML = Object.entries(processes).map(([k, v]) =>
+    `<span class="status-dot"><span class="dot ${v.alive?'online':'offline'}"></span>${k} ${labels[k]||''}</span>`
+  ).join('');
+  // Also update mini dots in collapsed left panel
+  document.getElementById('miniDots').innerHTML = Object.entries(processes).map(([k, v]) =>
+    `<span class="mini-dot ${v.alive?'online':'offline'}" title="${k}"></span>`
+  ).join('');
+}
+
+function toggleLeftPanel() {
+  const panel = document.getElementById('leftPanel');
+  panel.classList.toggle('collapsed');
+}
+
+// ══════════════════════════════════════════════════════════
+// Model List + Aliases — Middle Panel
+// ══════════════════════════════════════════════════════════
+async function refreshModels() {
+  try {
+    const resp = await fetch('/api/models');
+    models = await resp.json();
+    renderModelTable();
+    populateModelSelects();
+  } catch (_) {}
+}
+
+function getModelStatusDot(m) {
+  const r = modelTestResults[m.id];
+  if (!r) return `<span class="status-dot-cell online" title="未测试"></span>`;
+  if (r.status === 'testing') return `<span class="status-dot-cell" style="background:#f59e0b;animation:pulse 0.8s infinite" title="测试中…"></span>`;
+  if (r.status === 'ok') return `<span class="status-dot-cell online" title="延迟 ${r.latency_ms}ms"></span>`;
+  return `<span class="status-dot-cell offline" title="${esc(r.error||'连接失败')}"></span>`;
+}
+
+function renderModelTable() {
+  const tbody = document.getElementById('modelTbody');
+  tbody.innerHTML = models.map(m => {
+    const caps = [];
+    if (m.tools) caps.push('<span class="cap cap-tool">tool</span>');
+    if (m.vision) caps.push('<span class="cap cap-vision">vision</span>');
+    if (m.thinking) caps.push('<span class="cap cap-thinking">think</span>');
+    if (m.search) caps.push('<span class="cap cap-search">search</span>');
+    if (m.is_alias) caps.push('<span class="cap cap-alias">alias</span>');
+    const dot = getModelStatusDot(m);
+    return `<tr>
+      <td style="font-weight:${m.is_alias?'600':'400'};color:${m.is_alias?'var(--red)':'var(--text)'}">${esc(m.id)}</td>
+      <td>${esc(m.provider)}</td>
+      <td style="color:var(--text-muted);font-size:11px">${esc(m.real_model)}</td>
+      <td>${caps.join('') || '<span style="color:var(--text-muted)">—</span>'}</td>
+      <td>${dot}</td>
+    </tr>`;
+  }).join('');
+}
+
+function populateModelSelects() {
+  const opts = models.filter(m => !m.is_alias).map(m =>
+    `<option value="${esc(m.id)}">${esc(m.id)} — ${esc(m.provider)}</option>`
+  ).join('');
+  // Update all <select> elements
+  document.querySelectorAll('.alias-target-select').forEach(s => {
+    const cur = s.value;
+    s.innerHTML = opts;
+    if (cur) s.value = cur;
+  });
+  const sel = document.getElementById('aliasTargetSelect');
+  if (sel) { const cur = sel.value; sel.innerHTML = opts; if (cur) sel.value = cur; }
+
+  // Chat model tabs
+  renderChatModelSelect();
+}
+
+// ══════════════════════════════════════════════════════════
+// Dynamic Aliases
+// ══════════════════════════════════════════════════════════
+async function refreshAliases() {
+  try {
+    const resp = await fetch('/api/aliases');
+    aliases = await resp.json();
+    renderAliases();
+    renderChatModelSelect();
+  } catch (_) {}
+}
+
+function renderAliases() {
+  const list = document.getElementById('aliasList');
+  const entries = Object.entries(aliases);
+  if (entries.length === 0) {
+    list.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:4px 0;">暂无别名，请在下方创建</div>';
+    return;
+  }
+  const modelOpts = models.filter(m => !m.is_alias).map(m =>
+    `<option value="${esc(m.id)}">${esc(m.id)} — ${esc(m.provider)}</option>`
+  ).join('');
+
+  list.innerHTML = entries.map(([name, target]) => `
+    <div class="alias-row">
+      <span class="alias-label">${esc(name)}</span>
+      <span style="color:var(--text-muted);">→</span>
+      <select class="alias-target-select" onchange="updateAlias('${esc(name)}', this.value)">
+        <option value="">— 选择真实模型 —</option>
+        ${modelOpts}
+      </select>
+      <button class="btn-del" onclick="deleteAlias('${esc(name)}')">删除</button>
+    </div>
+  `).join('');
+
+  // Set current target values
+  entries.forEach(([name, target]) => {
+    const row = list.querySelector(`.alias-row .alias-label`);
+    const selects = list.querySelectorAll('.alias-target-select');
+    // Find by traversing alias labels
+    const labels = list.querySelectorAll('.alias-label');
+    labels.forEach(lbl => {
+      if (lbl.textContent === name) {
+        const sel = lbl.parentElement.querySelector('select');
+        if (sel) sel.value = target;
+      }
+    });
+  });
+}
+
+async function updateAlias(name, target) {
+  if (!target) return;
+  try {
+    await fetch('/api/aliases', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ name, target }),
+    });
+    await refreshAliases();
+  } catch (_) {}
+}
+
+async function createAlias() {
+  const nameInput = document.getElementById('aliasNameInput');
+  const targetSelect = document.getElementById('aliasTargetSelect');
+  const name = nameInput.value.trim();
+  const target = targetSelect.value;
+  if (!name || !target) return;
+  try {
+    await fetch('/api/aliases', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ name, target }),
+    });
+    nameInput.value = '';
+    targetSelect.value = '';
+    await refreshAliases();
+  } catch (_) {}
+}
+
+async function deleteAlias(name) {
+  try {
+    await fetch(`/api/aliases/${encodeURIComponent(name)}`, { method: 'DELETE' });
+    await refreshAliases();
+  } catch (_) {}
+}
+
+// ══════════════════════════════════════════════════════════
+// Model Probing
+// ══════════════════════════════════════════════════════════
+let modelTestResults = {};
+let testingInterval = null;
+
+async function testAllModels() {
+  const btn = document.getElementById('testBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ 拨测中…';
+
+  try {
+    await fetch('/api/models/test', { method: 'POST' });
+    // Poll for results every 1s
+    if (testingInterval) clearInterval(testingInterval);
+    testingInterval = setInterval(pollTestResults, 1000);
+  } catch (_) {
+    btn.disabled = false;
+    btn.textContent = '🔍 拨测可用性';
+  }
+}
+
+async function pollTestResults() {
+  try {
+    const resp = await fetch('/api/models/test');
+    modelTestResults = await resp.json();
+    renderModelTable();
+
+    // Check if all tests are done
+    const pending = Object.values(modelTestResults).some(r => r.status === 'testing');
+    if (!pending && Object.keys(modelTestResults).length > 0) {
+      clearInterval(testingInterval);
+      testingInterval = null;
+      const btn = document.getElementById('testBtn');
+      btn.disabled = false;
+      const ok = Object.values(modelTestResults).filter(r => r.status === 'ok').length;
+      const total = Object.keys(modelTestResults).length;
+      btn.textContent = `✅ ${ok}/${total} 可用`;
+      setTimeout(() => { btn.textContent = '🔍 拨测可用性'; }, 5000);
+    }
+  } catch (_) {}
+}
+
+// ══════════════════════════════════════════════════════════
+// Chat — Right Panel
+// ══════════════════════════════════════════════════════════
+function getChatModels() {
+  // Combine regular models + aliases
+  const list = [];
+  const seen = new Set();
+  models.filter(m => !m.is_alias).forEach(m => { seen.add(m.id); list.push(m.id); });
+  Object.keys(aliases).forEach(a => { if (!seen.has(a)) { seen.add(a); list.push(a); } });
+  return list;
+}
+
+function renderChatModelSelect() {
+  const sel = document.getElementById('chatModelSelect');
+  const list = getChatModels();
+  if (list.length === 0) { sel.innerHTML = '<option value="">— 暂无可用模型 —</option>'; return; }
+  const cur = activeChatModel && list.includes(activeChatModel) ? activeChatModel : list[0];
+  activeChatModel = cur;
+  sel.innerHTML = list.map(m =>
+    `<option value="${esc(m)}"${m===cur?' selected':''}>${esc(m)}</option>`
+  ).join('');
+}
+
+function onChatModelChange() {
+  activeChatModel = document.getElementById('chatModelSelect').value;
+}
+
+function clearChat() {
+  chatHistory = [];
+  document.getElementById('chatMessages').innerHTML = `
+    <div style="color:var(--text-muted);text-align:center;margin-top:40px;font-size:13px;">
+      选择模型开始对话
+    </div>`;
+}
+
+function handleChatKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+}
+
+const IMG_EXTS = new Set(['png','jpg','jpeg','gif','bmp','webp']);
+
+async function handleFileUpload(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const label = document.querySelector('.btn-file');
+  const attachDiv = document.getElementById('fileAttach');
+  const nameEl = document.getElementById('fileAttachName');
+  const statusEl = document.getElementById('fileAttachStatus');
+  const ext = file.name.split('.').pop().toLowerCase();
+
+  nameEl.textContent = file.name;
+  attachDiv.style.display = 'flex';
+  label.classList.add('has-file');
+
+  // Read file as base64 (needed for images + vision models)
+  const toBase64 = () => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+
+  const base64data = IMG_EXTS.has(ext) ? await toBase64() : null;
+
+  // For vision-capable models, skip OCR on images — send raw
+  const currentModel = models.find(m => m.id === activeChatModel);
+  if (base64data && currentModel && currentModel.vision) {
+    attachedFile = {
+      name: file.name,
+      text: null,
+      base64: base64data,
+      mime: file.type,
+      size: file.size
+    };
+    const kb = (file.size / 1024).toFixed(1);
+    statusEl.textContent = `🖼️ 原图直发 (${kb} KB, 视觉模型)`;
+    statusEl.style.color = 'var(--blue)';
+    return;
+  }
+
+  // Otherwise: extract text via API
+  statusEl.textContent = '⏳ 解析中…';
+  statusEl.style.color = '';
+  try {
+    const formData = new FormData();
+    formData.append('file', file);
+    const resp = await fetch('/api/read-file', { method: 'POST', body: formData });
+    if (!resp.ok) throw new Error((await resp.json()).detail || resp.statusText);
+    const data = await resp.json();
+    attachedFile = { name: data.filename, text: data.text, base64: base64data, mime: file.type, size: data.size };
+    const kb = (data.size / 1024).toFixed(1);
+    statusEl.textContent = `✅ ${data.text_length} 字符 (${kb} KB)`;
+    statusEl.style.color = 'var(--green)';
+  } catch (e) {
+    statusEl.textContent = '❌ ' + e.message;
+    statusEl.style.color = 'var(--red)';
+    attachedFile = null;
+    setTimeout(() => { attachDiv.style.display = 'none'; label.classList.remove('has-file'); }, 3000);
+  }
+}
+
+function removeFile() {
+  attachedFile = null;
+  document.getElementById('fileAttach').style.display = 'none';
+  document.querySelector('.btn-file').classList.remove('has-file');
+  document.getElementById('fileInput').value = '';
+}
+
+async function sendMessage() {
+  if (isStreaming) return;
+  const input = document.getElementById('chatInput');
+  const text = input.value.trim();
+  if (!text) return;
+  if (!activeChatModel) { alert('请先选择一个模型'); return; }
+
+  input.value = '';
+  input.disabled = true;
+  document.getElementById('sendBtn').disabled = true;
+  isStreaming = true;
+
+  // Build message with attached file
+  let userMessage;
+  const currentModel = models.find(m => m.id === activeChatModel);
+  const isVisionCapable = currentModel && currentModel.vision;
+
+  if (attachedFile && attachedFile.base64 && isVisionCapable && IMG_EXTS.has(attachedFile.name.split('.').pop().toLowerCase())) {
+    // Multimodal: send image as image_url + text
+    userMessage = {
+      role: 'user',
+      content: [
+        { type: 'text', text: text || '请描述这张图片' },
+        { type: 'image_url', image_url: { url: attachedFile.base64 } }
+      ]
+    };
+  } else if (attachedFile && attachedFile.text) {
+    // Text extraction: prepend file content
+    const ext = attachedFile.name.split('.').pop().toLowerCase();
+    const codeExts = ['py','js','ts','html','json','yaml','toml','css','sql','sh','bat','ps1','java','c','cpp','h','go','rs','rb','xml','ini','cfg','log'];
+    const lang = codeExts.includes(ext) ? ext : '';
+    userMessage = {
+      role: 'user',
+      content: `[文件: ${attachedFile.name}]\n\`\`\`${lang}\n${attachedFile.text}\n\`\`\`\n\n---\n${text}`
+    };
+  } else {
+    userMessage = { role: 'user', content: text };
+  }
+  if (attachedFile) removeFile();
+  chatHistory.push(userMessage);
+  renderMessages();
+  // Add typing indicator
+  const msgDiv = document.getElementById('chatMessages');
+  const typing = document.createElement('div');
+  typing.className = 'typing-indicator';
+  typing.id = 'typingIndicator';
+  typing.textContent = '▊ 思考中...';
+  msgDiv.appendChild(typing);
+  msgDiv.scrollTop = msgDiv.scrollHeight;
+
+  // Add assistant placeholder
+  chatHistory.push({ role: 'assistant', content: '' });
+
+  try {
+    const resp = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: activeChatModel,
+        messages: chatHistory.slice(0, -1), // send only up to the placeholder
+        stream: true,
+      }),
+    });
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    // Remove typing indicator
+    const ti = document.getElementById('typingIndicator');
+    if (ti) ti.remove();
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop(); // keep incomplete line
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed || !trimmed.startsWith('data: ')) continue;
+        const data = trimmed.slice(6);
+        if (data === '[DONE]') break;
+
+        try {
+          const parsed = JSON.parse(data);
+          const choices = parsed.choices;
+          if (choices && choices[0]) {
+            const delta = choices[0].delta;
+            if (delta && delta.content) {
+              chatHistory[chatHistory.length - 1].content += delta.content;
+              updateLastAssistantMessage();
+            }
+          }
+        } catch (_) {}
+      }
+    }
+  } catch (e) {
+    chatHistory[chatHistory.length - 1].content += `\n\n[请求失败: ${e.message}]`;
+  }
+
+  // Cleanup
+  const ti2 = document.getElementById('typingIndicator');
+  if (ti2) ti2.remove();
+  updateLastAssistantMessage(); // final render
+
+  input.disabled = false;
+  document.getElementById('sendBtn').disabled = false;
+  isStreaming = false;
+  input.focus();
+
+  // Remove empty assistant message if nothing returned
+  if (chatHistory.length > 0 && chatHistory[chatHistory.length - 1].role === 'assistant' && !chatHistory[chatHistory.length - 1].content) {
+    chatHistory.pop();
+    renderMessages();
+  }
+}
+
+function renderMessages() {
+  const container = document.getElementById('chatMessages');
+  container.innerHTML = '';
+  chatHistory.forEach(m => {
+    const div = document.createElement('div');
+    div.className = `chat-msg ${m.role}`;
+    div.innerHTML = renderMarkdown(m.content);
+    container.appendChild(div);
+  });
+  container.scrollTop = container.scrollHeight;
+}
+
+function updateLastAssistantMessage() {
+  const container = document.getElementById('chatMessages');
+  const lastMsg = chatHistory[chatHistory.length - 1];
+  if (!lastMsg || lastMsg.role !== 'assistant') return;
+
+  // Find or create the last assistant bubble
+  let lastDiv = container.querySelector('.chat-msg.assistant:last-child');
+  if (!lastDiv) {
+    lastDiv = document.createElement('div');
+    lastDiv.className = 'chat-msg assistant';
+    container.appendChild(lastDiv);
+  }
+  lastDiv.innerHTML = renderMarkdown(lastMsg.content);
+  container.scrollTop = container.scrollHeight;
+}
+
+// Simple markdown render (bold, italic, code blocks, inline code, lists)
+function renderMarkdown(text) {
+  if (!text) return '';
+  let html = esc(text);
+
+  // Code blocks: ```...```
+  html = html.replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) => {
+    return `<pre><code>${esc(code.trim())}</code></pre>`;
+  });
+
+  // Inline code: `...`
+  html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+
+  // Bold: **text**
+  html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+
+  // Italic: *text*
+  html = html.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+
+  // Unordered list items: - text or * text
+  html = html.replace(/^[-*]\s+(.*?)$/gm, '• $1');
+
+  // Newlines to <br> (simplified)
+  html = html.replace(/\n/g, '<br>');
+
+  return html;
+}
+
+function esc(s) {
+  if (!s) return '';
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+</script>
+</body>
+</html>
