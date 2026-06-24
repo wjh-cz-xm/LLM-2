@@ -38,34 +38,37 @@ LOGIN_TTL = 3600  # 1 小时重新登录
 
 # 模型 ID 映射：OpenAI 兼容名 -> XMU Box 内部名
 MODEL_MAP = {
-    "360GPT": "360GPT",
-    "360": "360GPT",
-    "deepseek": "deepseek",
-    "deepseek-v4": "deepseek",
-    "deepseekv3": "deepseekv3",
-    "deepseek-v3": "deepseekv3",
-    "qwen": "qwen",
-    "tongyi": "qwen",
-    "moonshot": "moonshotK2",
-    "kimi": "moonshotK2",
-    "kimi-k2": "moonshotK2",
-    "glm": "glm4.7",
-    "zhipu": "glm4.7",
-    "minimax": "abab",
-    "doubao": "Doubao",
-    "wenxin": "WenXin4",
-    "hunyuan": "Hunyuan",
-    "spark": "SparkDesk",
-    "sensechat": "SenseChat",
-    "baichuan": "Baichuan",
-    "yi": "yi",
-    "mathgpt": "MathGPT",
-    # SaaS 模型（支持联网搜索+深度思考）
-    "xmu-r1": "deepseekR1_saas",
-    "xmu-r1-search": "deepseekR1_saas",
+    # ── SaaS 新模型名 (bizType=ai_search, 2026-06 实测) ──
+    "360GPT": "360GPT64k",          "360": "360GPT64k",
+    "360GPT64k": "360GPT64k",
+    "deepseek": "deepseekR1_saas",   "deepseek-v4": "deepseekR1_saas",
+    "deepseekR1_saas": "deepseekR1_saas",  # 服务端标注=DeepSeek-V4
+    "deepseekv3": "deepseekv3",      "deepseek-v3": "deepseekv3",
+    "qwen": "qwen",                  "tongyi": "qwen",
+    "moonshot": "moonshotGpt128K",   "kimi": "moonshotGpt128K",
+    "kimi-k2": "moonshotGpt128K",    "moonshotK2": "moonshotGpt128K",
+    "moonshotGpt128K": "moonshotGpt128K",
+    "glm": "glm128",                 "zhipu": "glm128",
+    "glm4.7": "glm128",              "glm128": "glm128",
+    "minimax": "abab",               "abab": "abab",
+    "doubao": "Doubao256K",          "Doubao": "Doubao256K",
+    "Doubao256K": "Doubao256K",
+    "wenxin": "WenXin4128",          "WenXin4": "WenXin4128",
+    "WenXin4128": "WenXin4128",
+    "hunyuan": "Hunyuan256K",        "Hunyuan": "Hunyuan256K",
+    "Hunyuan256K": "Hunyuan256K",
+    # ── 已下线模型（仅旧 aiapi，无 SaaS 新名）──
+    "spark": "SparkDesk",            "SparkDesk": "SparkDesk",
+    "sensechat": "SenseChat",        "SenseChat": "SenseChat",
+    "baichuan": "Baichuan",          "Baichuan": "Baichuan",
+    "yi": "yi",                      "mathgpt": "MathGPT",
+    "MathGPT": "MathGPT",
 }
 
-SAAS_MODELS = {"deepseekR1_saas", "xmu-r1", "xmu-r1-search"}
+# SaaS 端点支持的 10 个 gptType（bizType=ai_search 返回）
+SAAS_MODELS = {"360GPT64k", "deepseekR1_saas", "deepseekv3", "qwen",
+               "moonshotGpt128K", "glm128", "abab", "Doubao256K",
+               "Hunyuan256K", "WenXin4128"}
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("xmu-proxy")
@@ -176,18 +179,19 @@ app.add_middleware(
 
 @app.get("/v1/models")
 async def list_models():
-    """列出可用模型"""
+    """列出可用模型（bizType=ai_search 优先，fallback 旧端点）"""
     ensure_login()
-    models = _ai.list_models()
-    result = [
-        {"id": m["type"], "object": "model", "created": 0, "owned_by": "xmu-box"}
-        for m in models
-    ]
-    # 加上 SaaS 模型
-    result.append({"id": "deepseekR1_saas", "object": "model", "created": 0, "owned_by": "xmu-box"})
-    # 加上别名
+    models = _ai.list_all_models() if hasattr(_ai, 'list_all_models') else _ai.list_models()
+    seen = set()
+    result = []
+    for m in models:
+        mtype = m.get('type', m.get('name', ''))
+        if mtype and mtype not in seen:
+            seen.add(mtype)
+            result.append({"id": mtype, "object": "model", "created": 0, "owned_by": "xmu-box"})
     for alias, target in MODEL_MAP.items():
-        if alias != target:
+        if alias != target and alias not in seen:
+            seen.add(alias)
             result.append({"id": alias, "object": "model", "created": 0, "owned_by": "xmu-box"})
     return {"object": "list", "data": result}
 
@@ -212,11 +216,12 @@ async def chat_completions(req: ChatRequest):
     history = messages[:-1] if len(messages) > 1 else None
 
     if is_saas:
-        # SaaS API（支持搜索+深度思考）
+        # ── SaaS 路径（10 个新模型，均支持 search + deepThinking）──
         if req.stream:
             def generate_saas():
                 for text, meta in _ai.search_chat_stream(
                     user_msg,
+                    gpt_type=model,
                     search=req.search,
                     deep_thinking=req.deep_thinking or False,
                     history=history,
@@ -228,14 +233,15 @@ async def chat_completions(req: ChatRequest):
             return StreamingResponse(generate_saas(), media_type="text/event-stream")
 
         result = _ai.search_chat(
-            user_msg, search=req.search,
-            deep_thinking=req.deep_thinking, history=history,
+            user_msg, gpt_type=model,
+            search=req.search, deep_thinking=req.deep_thinking,
+            history=history,
         )
         if result is None:
             raise HTTPException(500, "AI 返回为空")
         return JSONResponse(format_openai_response(result, model))
 
-    # 旧版 aiapi（15 模型）
+    # ── 旧版 aiapi fallback（已下线模型：SparkDesk/SenseChat/Baichuan/yi/MathGPT）──
     _ai.set_model(model)
     if req.stream:
         def generate_old():

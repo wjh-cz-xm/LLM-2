@@ -166,9 +166,15 @@ models:
       search: false
 
   # ========== XMU Box AI (local proxy :8801) ==========
+  # 2026-06 更新: 10 个模型全部走 SaaS 端点 (/aiapi/saas/saasAiSearch/chatStream)
+  #   均支持 search。deepseekR1_saas 服务端标注 DeepSeek-V4。
+  #   litellm.model 直接使用 bizType=ai_search 返回的新模型名。
+  #   proxy MODEL_MAP 对直传新名 pass-through。
+  # 已下线(仅旧aiapi): SparkDesk/SenseChat/Baichuan/yi/MathGPT
+
   - name: xmu-360
     litellm:
-      model: openai/360GPT
+      model: openai/360GPT64k
       api_base: http://127.0.0.1:8801/v1
       api_key: any
     capabilities:
@@ -176,19 +182,19 @@ models:
       tools: false
       vision: false
       thinking: false
-      search: false
+      search: true
 
   - name: xmu-deepseek
     litellm:
-      model: openai/deepseek
+      model: openai/deepseekR1_saas
       api_base: http://127.0.0.1:8801/v1
       api_key: any
     capabilities:
       provider: XMUBox
       tools: false
       vision: false
-      thinking: false
-      search: false
+      thinking: true
+      search: true
 
   - name: xmu-deepseekv3
     litellm:
@@ -200,7 +206,7 @@ models:
       tools: false
       vision: false
       thinking: false
-      search: false
+      search: true
 
   - name: xmu-qwen
     litellm:
@@ -212,11 +218,11 @@ models:
       tools: false
       vision: false
       thinking: false
-      search: false
+      search: true
 
   - name: xmu-kimi
     litellm:
-      model: openai/kimi
+      model: openai/moonshotGpt128K
       api_base: http://127.0.0.1:8801/v1
       api_key: any
     capabilities:
@@ -224,30 +230,66 @@ models:
       tools: false
       vision: false
       thinking: false
-      search: false
+      search: true
 
-  - name: xmu-r1
+  - name: xmu-glm
     litellm:
-      model: openai/deepseekR1_saas
+      model: openai/glm128
       api_base: http://127.0.0.1:8801/v1
       api_key: any
     capabilities:
       provider: XMUBox
       tools: false
       vision: false
-      thinking: true
-      search: false
+      thinking: false
+      search: true
 
-  - name: xmu-r1-search
+  - name: xmu-minimax
     litellm:
-      model: openai/deepseekR1_saas
+      model: openai/abab
       api_base: http://127.0.0.1:8801/v1
       api_key: any
     capabilities:
       provider: XMUBox
       tools: false
       vision: false
-      thinking: true
+      thinking: false
+      search: true
+
+  - name: xmu-doubao
+    litellm:
+      model: openai/Doubao256K
+      api_base: http://127.0.0.1:8801/v1
+      api_key: any
+    capabilities:
+      provider: XMUBox
+      tools: false
+      vision: false
+      thinking: false
+      search: true
+
+  - name: xmu-hunyuan
+    litellm:
+      model: openai/Hunyuan256K
+      api_base: http://127.0.0.1:8801/v1
+      api_key: any
+    capabilities:
+      provider: XMUBox
+      tools: false
+      vision: false
+      thinking: false
+      search: true
+
+  - name: xmu-wenxin
+    litellm:
+      model: openai/WenXin4128
+      api_base: http://127.0.0.1:8801/v1
+      api_key: any
+    capabilities:
+      provider: XMUBox
+      tools: false
+      vision: false
+      thinking: false
       search: true
 
   # ========== Baidu AI Studio / PaddlePaddle ==========

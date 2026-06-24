@@ -518,7 +518,7 @@ async def _probe_model(model_id: str) -> dict:
             "stream": False,
         }
         t0 = _time.monotonic()
-        async with httpx.AsyncClient(timeout=15) as c:
+        async with httpx.AsyncClient(timeout=60) as c:
             resp = await c.post(
                 f"{LITELLM_URL}/v1/chat/completions",
                 headers={

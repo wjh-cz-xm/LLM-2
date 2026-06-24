@@ -3,43 +3,30 @@ XMU Box AI API Wrapper
 厦门大学 box.xmu.edu.cn 平台 AI 服务 Python 封装
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-API 端点体系:
-  ┌─ 旧版 Chat API (aiapi)
-  │  端点:  /aiapi/gpt/aiFile/chat          (非流式)
-  │         /aiapi/assistant/chat/chatStream (流式 SSE)
-  │  格式:  {question, sessionId, sessionType, intent}
-  │  模型:  360GPT, deepseek, qwen, glm4.7 ... (15个)
-  │  能力:  基础对话、AI写作、AI文档、文件解析
+API 端点体系 (2026-06-25 更新):
+  ┌─ 统一 SaaS Search API (aiapi/saas)  ← 所有模型走这里
+  │  端点:  /aiapi/saas/saasAiSearch/chatStream (流式 SSE)
+  │  格式:  {messages: [{role, content}]}  (OpenAI 兼容)
+  │  模型:  360GPT64k, deepseekR1_saas(=V4), deepseekv3, qwen,
+  │         moonshotGpt128K, glm128, abab, Doubao256K,
+  │         Hunyuan256K, WenXin4128 (通过 gptType 切换)
+  │  能力:  ✅ 联网搜索 (search: true) — 全部 10 个模型
+  │         ✅ 深度思考 (deepThinking: true) — 全部支持参数
+  │         ✅ 引文标注 ([[n]] 格式)
   │
-  └─ 新版 SaaS Search API (aiapi/saas)     ← 推荐使用
-     端点:  /aiapi/saas/saasAiSearch/chatStream (流式 SSE)
-     格式:  {messages: [{role, content}]}  (OpenAI 兼容)
-     模型:  deepseekR1_saas
-     能力:  ✅ 联网搜索 (search: true)
-            ✅ 深度思考 (deepThinking: true → <think> 标签)
-            ✅ 引文标注 ([[n]] 格式)
-            ✅ Function Calling / Tool Use
-            ✅ MCP 工具链
+  │ 注: deepseekR1_saas 实际背后是 DeepSeek-V4
+  │     (服务端标注确认)。360GPT64k 等有强制思考(reasoning_content)。
+  │
+  └─ 旧版 Chat API (aiapi) — @deprecated 保留兼容
+     端点:  /aiapi/gpt/aiFile/chat / /aiapi/assistant/chat/chatStream
+     状态:  网站前端已不再使用, 但仍可调用。
 
 用法:
     from xmu_box_api import XmuBoxAI
-
     ai = XmuBoxAI("学号", "密码")
     ai.login()
-
-    # 联网搜索（推荐）
-    for chunk, meta in ai.search_chat_stream("2025年NBA总冠军是谁", search=True):
+    for chunk, meta in ai.search_chat_stream("你好", gpt_type="360GPT64k", search=True):
         print(chunk, end="", flush=True)
-
-    # 深度思考
-    for chunk, meta in ai.search_chat_stream("证明费马大定理", deep_thinking=True):
-        print(chunk, end="", flush=True)
-
-    # 基础对话
-    answer = ai.chat("你好，介绍一下量子计算")
-
-    # 切换模型
-    ai.set_model("deepseek")
 """
 
 import os
@@ -120,9 +107,8 @@ def _encrypt_password(password: str, salt: str) -> str:
 class XmuBoxAI:
     """XMU Box AI 平台 API 封装
 
-    两套 API:
-    - 旧版 aiapi: chat() / chat_stream() — 15个模型，基础对话
-    - 新版 SaaS:  search_chat_stream() — deepseekR1_saas，联网搜索+深度思考
+    推荐使用 SaaS Search API (search_chat_stream) — 支持所有 10 个模型+搜索+思考。
+    旧版 aiapi (chat/chat_stream) 标记为 @deprecated，保留兼容。
     """
 
     def __init__(self, username: str = None, password: str = None,
@@ -290,12 +276,28 @@ class XmuBoxAI:
                 return self._models_cache
         return []
 
+    def list_all_models(self, refresh: bool = False) -> list[dict]:
+        """获取当前网站实际使用的模型列表 (bizType=ai_search)
+
+        返回 SaaS 端点支持的 10 个模型（新模型名）。
+        fallback 到旧版 getGPTTypes。
+        """
+        if self._models_cache and not refresh:
+            return self._models_cache
+        r = self._get(API_MODELS, params={"bizType": "ai_search"})
+        if r.status_code == 200:
+            data = r.json()
+            if data.get('success') and data.get('data'):
+                self._models_cache = data['data']
+                return self._models_cache
+        return self.list_models(refresh=refresh)
+
     def get_model(self, model_type: str = None) -> Optional[dict]:
         """获取指定模型信息"""
-        models = self.list_models()
+        models = self.list_all_models()
         target = model_type or self._current_model
         for m in models:
-            if m['type'] == target:
+            if m.get('type', m.get('name', '')) == target:
                 return m
         return None
 
@@ -364,19 +366,13 @@ class XmuBoxAI:
         return []
 
     # ═══════════════════════════════════════════════
-    # 旧版 Chat API (aiapi)
+    # 旧版 Chat API (aiapi) — @deprecated
     # ═══════════════════════════════════════════════
 
     def chat(self, question: str, session_id: str = "",
              session_type: str = "ai_portal", intent: str = "chat",
              ai_file_id: str = None, **extra_params) -> Optional[str]:
-        """非流式聊天（旧版 aiapi）
-
-        Args:
-            question: 问题文本
-            session_id: 会话ID
-            ai_file_id: 关联文件ID（可选）
-        """
+        """@deprecated 非流式聊天（旧版 aiapi）。请用 search_chat()。"""
         body = {
             "question": question, "sessionId": session_id,
             "sessionType": session_type, "intent": intent,
@@ -395,11 +391,7 @@ class XmuBoxAI:
     def chat_stream(self, question: str, session_id: str = "",
                     session_type: str = "ai_portal", intent: str = "chat",
                     ai_file_id: str = None) -> Iterator[str]:
-        """流式聊天（旧版 aiapi）
-
-        Yields:
-            str: 每个生成的文本块
-        """
+        """@deprecated 流式聊天（旧版 aiapi）。请用 search_chat_stream()。"""
         body = {
             "question": question, "sessionId": session_id,
             "sessionType": session_type, "intent": intent,
@@ -426,7 +418,7 @@ class XmuBoxAI:
                     pass
 
     # ═══════════════════════════════════════════════
-    # 新版 SaaS Search Chat API (推荐)
+    # 统一 SaaS Search Chat API（推荐）
     # ═══════════════════════════════════════════════
 
     def search_chat_stream(self, question: str, *,
@@ -441,31 +433,23 @@ class XmuBoxAI:
                            mcp_ids: list = None,
                            yun_pan: bool = False,
                            ) -> Iterator[Tuple[str, dict]]:
-        """联网搜索 + 深度思考 流式聊天（新版 SaaS API）
+        """统一流式聊天（SaaS API，支持全部 10 个模型）
 
-        支持:
-        - 🔍 联网搜索 (search=True) → 带 [[n]] 引文
-        - 🧠 深度思考 (deep_thinking=True) → <think> 标签嵌入文本
-        - 🔧 MCP 工具 (mcp_ids=['0150fd69-...', 'internal_web_search_mcp'])
-        - 📁 文件对话 (file_ids: 先 upload_file() 上传拿文件ID)
-        - 📚 知识库检索 (library_ids)
+        所有模型均通过 gptType 切换，均支持 search 和 deepThinking。
+        deepseekR1_saas 实际为 DeepSeek-V4（服务端标注确认）。
 
         Args:
             question: 问题文本
-            search: 是否启用联网搜索
-            deep_thinking: 是否启用深度思考 (DeepSeek-R1)
-            gpt_type: 模型类型，默认 deepseekR1_saas
-            session_type: 会话类型
-            history: 历史消息 [{"role":"user","content":"..."}, ...]
-            sub_session_id: 子会话ID（多轮对话时传入上次 meta 中的）
-            library_ids: 知识库ID列表
-            file_ids: 文件ID列表 [285029644469, ...]（需先 upload_file()）
-            mcp_ids: MCP工具ID列表
-            yun_pan: 是否搜索云盘文件
+            search: 联网搜索（全部模型支持）
+            deep_thinking: 深度思考（全部模型支持参数，部分强制思考）
+            gpt_type: 360GPT64k, deepseekR1_saas, deepseekv3, qwen,
+                      moonshotGpt128K, glm128, abab, Doubao256K,
+                      Hunyuan256K, WenXin4128
+            history: 历史消息
+            file_ids: 文件ID列表（需先 upload_file()）
 
         Yields:
             (content_text, meta_dict)
-            meta 包含: subSessionId, search_files, tool_response, function_call 等
         """
         messages = list(history) if history else []
         messages.append({"role": "user", "content": question})
@@ -722,7 +706,7 @@ class XmuBoxAI:
 # ── 便捷函数 ──────────────────────────────────────────
 def quick_chat(question: str, username: str = None, password: str = None,
                model: str = "360GPT") -> Optional[str]:
-    """快速聊天（一次性），使用旧版 aiapi"""
+    """@deprecated 快速聊天（旧版 aiapi）。请用 quick_search()。"""
     ai = XmuBoxAI(username, password)
     if not ai.login():
         raise RuntimeError("登录失败")
@@ -732,12 +716,13 @@ def quick_chat(question: str, username: str = None, password: str = None,
 
 
 def quick_search(question: str, username: str = None, password: str = None,
-                 deep_thinking: bool = False) -> Optional[str]:
-    """快速联网搜索（一次性），使用新版 SaaS API"""
+                 deep_thinking: bool = False, model: str = "deepseekR1_saas") -> Optional[str]:
+    """快速联网搜索（新版 SaaS API，支持全模型）"""
     ai = XmuBoxAI(username, password)
     if not ai.login():
         raise RuntimeError("登录失败")
-    return ai.search_chat(question, search=True, deep_thinking=deep_thinking)
+    return ai.search_chat(question, search=True, deep_thinking=deep_thinking,
+                          gpt_type=model)
 
 
 # ── CLI Demo ──────────────────────────────────────────
@@ -758,40 +743,33 @@ if __name__ == "__main__":
         sys.exit(1)
     print("✅ 登录成功\n")
 
-    # ── 旧版模型列表 ──
+    # ── 模型列表（bizType=ai_search 优先）──
     print("=" * 60)
-    print("可用模型 (旧版 aiapi):")
+    print("可用模型:")
     print("=" * 60)
-    for m in ai.list_models():
-        dt = "🧠" if m.get('deepThinking') else "  "
-        sr = "🔍" if m.get('search') else "  "
-        print(f"  {dt}{sr} {m['type']:15s} | {m['name']}")
+    models = ai.list_all_models()
+    if models:
+        for m in models:
+            mtype = m.get('type', m.get('name', '?'))
+            mname = m.get('name', m.get('label', ''))
+            dt = "🧠" if m.get('deepThinking') else "  "
+            sr = "🔍" if m.get('search') else "  "
+            print(f"  {dt}{sr} {mtype:20s} | {mname}")
+    else:
+        print("  (未获取到模型列表)")
     print()
 
-    # ── 旧版聊天 ──
+    # ── SaaS 统一聊天（全模型）──
     print("=" * 60)
-    print("旧版非流式聊天 (360智脑-Pro):")
+    print("SaaS 聊天 (360GPT64k + search=true):")
+    print("=" * 60)
+    for text, meta in ai.search_chat_stream("用三句话介绍厦门大学", search=True, gpt_type="360GPT64k"):
+        print(text, end="", flush=True)
+    print()
+
+    # ── 旧版（deprecated）──
+    print("=" * 60)
+    print("旧版非流式聊天 (deprecated, 仍可用):")
     print("=" * 60)
     answer = ai.chat("请用三句话介绍厦门大学")
     print(f"  {answer}\n")
-
-    # ── SaaS 联网搜索 ──
-    print("=" * 60)
-    print("新版 SaaS 联网搜索 (deepseekR1_saas + search=true):")
-    print("=" * 60)
-    for text, meta in ai.search_chat_stream("2025年NBA总冠军是谁", search=True):
-        print(text, end="", flush=True)
-    print()
-    if meta.get('search_files'):
-        print(f"\n  📎 引用 {len(meta['search_files'])} 条搜索结果")
-    print()
-
-    # ── SaaS 深度思考 ──
-    print("=" * 60)
-    print("新版 SaaS 深度思考 (deepseekR1_saas + deepThinking=true):")
-    print("=" * 60)
-    for text, meta in ai.search_chat_stream(
-        "证明: 素数有无穷多个", deep_thinking=True
-    ):
-        print(text, end="", flush=True)
-    print()
