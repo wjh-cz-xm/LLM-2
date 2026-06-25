@@ -432,7 +432,7 @@ class XmuBoxAI:
                            file_ids: list = None,
                            mcp_ids: list = None,
                            yun_pan: bool = False,
-                           ) -> Iterator[Tuple[str, dict]]:
+                           ) -> Iterator[Tuple[str, str, dict]]:
         """统一流式聊天（SaaS API，支持全部 10 个模型）
 
         所有模型均通过 gptType 切换，均支持 search 和 deepThinking。
@@ -449,7 +449,7 @@ class XmuBoxAI:
             file_ids: 文件ID列表（需先 upload_file()）
 
         Yields:
-            (content_text, meta_dict)
+            (content_text, reasoning_content, meta_dict)
         """
         messages = list(history) if history else []
         messages.append({"role": "user", "content": question})
@@ -508,11 +508,23 @@ class XmuBoxAI:
                     choices = event.get('choices', [])
                     if choices:
                         delta = choices[0].get('delta', {})
+
+                        # 正式内容 + 思考内容
+                        # - reasoning_content: OpenAI 标准字段（360GPT64k 使用）
+                        # - think: XMU 自定义字段（备用）
                         content = delta.get('content', '')
+                        reasoning = (
+                            delta.get('reasoning_content', '') or
+                            delta.get('think', '')
+                        )
 
                         if content:
                             accumulated['content'] += content
-                            yield (content, accumulated)
+                        if reasoning:
+                            accumulated['think'] += reasoning
+
+                        if content or reasoning:
+                            yield (content, reasoning, accumulated)
 
                 except json.JSONDecodeError:
                     pass
@@ -521,22 +533,28 @@ class XmuBoxAI:
                     search: bool = False,
                     deep_thinking: bool = False,
                     history: list = None,
-                    **kwargs) -> Optional[str]:
+                    **kwargs) -> Optional[Tuple[str, str]]:
         """联网搜索非流式聊天 — 收集全部文本后返回
 
         Args:
             同 search_chat_stream()
         Returns:
-            完整回答文本，失败返回 None
+            (完整回答文本, 推理内容) 元组，失败返回 None
         """
-        result = []
-        for text, meta in self.search_chat_stream(
+        content_parts = []
+        reasoning_parts = []
+        for text, reasoning, meta in self.search_chat_stream(
             question, search=search, deep_thinking=deep_thinking,
             history=history, **kwargs
         ):
-            result.append(text)
+            if text:
+                content_parts.append(text)
+            if reasoning:
+                reasoning_parts.append(reasoning)
 
-        return ''.join(result) if result else None
+        if content_parts:
+            return (''.join(content_parts), ''.join(reasoning_parts))
+        return None
 
     # ── AI Writer ─────────────────────────────────
     def ai_write(self, topic: str, style: str = "general",

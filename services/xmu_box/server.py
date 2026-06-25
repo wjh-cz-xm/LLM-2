@@ -114,8 +114,14 @@ def resolve_model(name: str) -> tuple[str, bool]:
     return internal, is_saas
 
 
-def format_openai_chunk(content: str, model: str, finish: bool = False) -> str:
-    delta = {} if finish else {"content": content}
+def format_openai_chunk(content: str, model: str, finish: bool = False,
+                        reasoning_content: str = "") -> str:
+    delta = {}
+    if not finish:
+        if content:
+            delta["content"] = content
+        if reasoning_content:
+            delta["reasoning_content"] = reasoning_content
     chunk = {
         "id": f"chatcmpl-{uuid.uuid4().hex[:12]}",
         "object": "chat.completion.chunk",
@@ -130,7 +136,11 @@ def format_openai_chunk(content: str, model: str, finish: bool = False) -> str:
     return f"data: {json.dumps(chunk, ensure_ascii=False)}\n\n"
 
 
-def format_openai_response(content: str, model: str) -> dict:
+def format_openai_response(content: str, model: str,
+                           reasoning_content: str = "") -> dict:
+    message = {"role": "assistant", "content": content}
+    if reasoning_content:
+        message["reasoning_content"] = reasoning_content
     return {
         "id": f"chatcmpl-{uuid.uuid4().hex[:12]}",
         "object": "chat.completion",
@@ -138,13 +148,13 @@ def format_openai_response(content: str, model: str) -> dict:
         "model": model,
         "choices": [{
             "index": 0,
-            "message": {"role": "assistant", "content": content},
+            "message": message,
             "finish_reason": "stop",
         }],
         "usage": {
             "prompt_tokens": 0,
-            "completion_tokens": len(content),
-            "total_tokens": len(content),
+            "completion_tokens": len(content) + len(reasoning_content),
+            "total_tokens": len(content) + len(reasoning_content),
         },
     }
 
@@ -219,14 +229,15 @@ async def chat_completions(req: ChatRequest):
         # ── SaaS 路径（10 个新模型，均支持 search + deepThinking）──
         if req.stream:
             def generate_saas():
-                for text, meta in _ai.search_chat_stream(
+                for text, reasoning, meta in _ai.search_chat_stream(
                     user_msg,
                     gpt_type=model,
                     search=req.search,
                     deep_thinking=req.deep_thinking or False,
                     history=history,
                 ):
-                    yield format_openai_chunk(text, model)
+                    yield format_openai_chunk(text, model,
+                                             reasoning_content=reasoning)
                 yield format_openai_chunk("", model, finish=True)
                 yield "data: [DONE]\n\n"
 
@@ -239,7 +250,9 @@ async def chat_completions(req: ChatRequest):
         )
         if result is None:
             raise HTTPException(500, "AI 返回为空")
-        return JSONResponse(format_openai_response(result, model))
+        content, reasoning = result
+        return JSONResponse(format_openai_response(content, model,
+                                                   reasoning_content=reasoning))
 
     # ── 旧版 aiapi fallback（已下线模型：SparkDesk/SenseChat/Baichuan/yi/MathGPT）──
     _ai.set_model(model)
