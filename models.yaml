@@ -215,9 +215,9 @@ models:
       api_key: any
     capabilities:
       provider: XMUBox
-      tools: false
+      tools: true
       vision: false
-      thinking: false
+      thinking: true
       search: true
 
   - name: xmu-kimi
@@ -227,9 +227,9 @@ models:
       api_key: any
     capabilities:
       provider: XMUBox
-      tools: false
+      tools: true
       vision: false
-      thinking: false
+      thinking: true
       search: true
 
   - name: xmu-glm
@@ -241,7 +241,7 @@ models:
       provider: XMUBox
       tools: false
       vision: false
-      thinking: false
+      thinking: true
       search: true
 
   - name: xmu-minimax
@@ -251,9 +251,9 @@ models:
       api_key: any
     capabilities:
       provider: XMUBox
-      tools: false
+      tools: true
       vision: false
-      thinking: false
+      thinking: true
       search: true
 
   - name: xmu-doubao
