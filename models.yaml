@@ -191,7 +191,7 @@ models:
       api_key: any
     capabilities:
       provider: XMUBox
-      tools: false
+      tools: true
       vision: false
       thinking: true
       search: true
@@ -203,9 +203,9 @@ models:
       api_key: any
     capabilities:
       provider: XMUBox
-      tools: false
+      tools: true
       vision: false
-      thinking: false
+      thinking: true
       search: true
 
   - name: xmu-qwen

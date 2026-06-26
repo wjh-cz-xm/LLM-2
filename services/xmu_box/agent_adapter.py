@@ -26,6 +26,8 @@ AGENT_CAPABLE_MODELS = {
     "moonshotGpt128K",  # Kimi K2
     "qwen",             # Qwen (通义千问)
     "abab",             # MiniMax — 原生思维链 + 工具调用
+    "deepseekR1_saas",  # DeepSeek-V4 — 校企版无原生思考，走提示词注入
+    "deepseekv3",       # DeepSeek-V3.2 — 同上
 }
 
 # ── 原生思维链模型：上游 deep_thinking=true 返回 reasoning_content ──
@@ -136,6 +138,14 @@ PROMPT_TEMPLATES = {
     "abab": {
         "suffix": SYSTEM_PROMPT_SUFFIX_CN_TOOL_ONLY,  # 原生思维链，不注入 <thinking> 指令
         "native_thinking": True,
+    },
+    "deepseekR1_saas": {
+        "suffix": SYSTEM_PROMPT_SUFFIX_CN,  # 校企版无原生思考，走提示词注入
+        "native_thinking": False,
+    },
+    "deepseekv3": {
+        "suffix": SYSTEM_PROMPT_SUFFIX_CN,  # 同上
+        "native_thinking": False,
     },
 }
 
